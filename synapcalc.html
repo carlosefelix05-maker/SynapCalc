@@ -1,0 +1,917 @@
+<title>SynapCalc</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: barra de paciente fija arriba, pestañas por calculadora, selector de fármaco + panel de cálculo tipo bomba de infusión */
+:root{
+  --bg:#F2F5F7; --surface:#FFFFFF; --fg:#13212B; --muted:#5A6B78; --line:#D7E0E6;
+  --accent:#0D6B88; --accent-soft:#DDEEF4; --on-accent:#FFFFFF;
+  --ok:#1E8752; --ok-soft:#DDF2E6; --warn:#A86B12; --warn-soft:#F8EBD3; --crit:#BF3B27; --crit-soft:#F8DFDA;
+  --font-display:"Archivo","Helvetica Neue",Arial,sans-serif;
+  --font-body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0D151B; --surface:#152029; --fg:#E3EBF0; --muted:#8EA0AD; --line:#26343E;
+  --accent:#4FB4D4; --accent-soft:#163240; --on-accent:#06202A;
+  --ok:#4CC38A; --ok-soft:#14322A; --warn:#E3A945; --warn-soft:#3A2D14; --crit:#F0705B; --crit-soft:#3D1D19;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0D151B; --surface:#152029; --fg:#E3EBF0; --muted:#8EA0AD; --line:#26343E;
+  --accent:#4FB4D4; --accent-soft:#163240; --on-accent:#06202A;
+  --ok:#4CC38A; --ok-soft:#14322A; --warn:#E3A945; --warn-soft:#3A2D14; --crit:#F0705B; --crit-soft:#3D1D19;
+  color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;line-height:1.5}
+.wrap{max-width:980px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 48px}
+h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+.num{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Cabecera */
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+header.top .wrap{padding-block:12px 0;display:flex;flex-direction:column;gap:10px}
+.brand{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand h1{font-size:1.35rem;font-weight:700}
+.brand h1 span{color:var(--accent)}
+.patient{display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--muted)}
+.patient label{text-transform:uppercase;letter-spacing:.06em;font-size:.72rem;font-weight:600}
+.patient input{width:5.5rem}
+nav.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+nav.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:8px 12px;cursor:pointer;color:var(--muted);font-weight:600;white-space:nowrap}
+nav.tabs button[aria-selected="true"]{color:var(--fg);border-bottom-color:var(--accent)}
+
+/* Campos */
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field>span{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+input[type=number],select{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-family:var(--font-mono);font-variant-numeric:tabular-nums;min-width:0;width:100%}
+input[type=number]:focus{border-color:var(--accent)}
+.unit-in{display:flex;align-items:center;gap:6px}
+.unit-in em{font-style:normal;color:var(--muted);font-size:.85rem;white-space:nowrap}
+
+section.panel{padding-top:20px}
+.layout{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}}
+
+/* Selector de fármacos */
+.picker{display:flex;flex-direction:column;gap:14px}
+.group h3{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-family:var(--font-body);font-weight:600;margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 11px;cursor:pointer;font-size:.86rem}
+.chip:hover{border-color:var(--accent)}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+
+/* Panel de cálculo */
+.calc{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:18px;min-width:0}
+.calc-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.calc-head h2{font-size:1.5rem;font-weight:700}
+.calc-head .tag{font-size:.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.inputs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:14px}
+@media (max-width:480px){.inputs{grid-template-columns:minmax(0,1fr)}}
+.rate input{font-size:1.5rem;padding:10px 12px;font-weight:600}
+.dil{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dil input{width:6.2rem;flex:0 0 auto}
+.dil em{font-style:normal;color:var(--muted);font-size:.85rem}
+.dil-meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:.8rem;color:var(--muted)}
+.linkbtn{background:none;border:0;color:var(--accent);cursor:pointer;padding:0;font-size:.8rem;text-decoration:underline;text-underline-offset:2px}
+.presets{display:flex;gap:6px}
+.presets .chip{font-size:.78rem;padding:3px 9px}
+
+.result{display:flex;flex-direction:column;gap:6px;padding:16px;border-radius:8px;background:var(--accent-soft)}
+.result .big{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.result .big b{font-family:var(--font-mono);font-size:2.6rem;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.result .big span{font-size:1.05rem;color:var(--muted);font-weight:500}
+.result .alt{font-size:.88rem;color:var(--muted)}
+.pill{align-self:flex-start;font-size:.78rem;font-weight:600;padding:3px 10px;border-radius:999px;border:1px solid currentColor}
+.pill.ok{color:var(--ok);background:var(--ok-soft)}
+.pill.warn{color:var(--warn);background:var(--warn-soft)}
+.pill.crit{color:var(--crit);background:var(--crit-soft)}
+.pill.low{color:var(--muted);background:var(--surface)}
+
+.bar{position:relative;height:44px;margin-top:4px}
+.bar .track{position:absolute;left:0;right:0;top:12px;height:8px;border-radius:4px;background:var(--line)}
+.bar .zone{position:absolute;top:12px;height:8px;background:var(--ok);opacity:.55;border-radius:4px}
+.bar .mark{position:absolute;top:4px;width:3px;height:24px;margin-left:-1.5px;background:var(--fg);border-radius:2px;transition:left .2s}
+.bar .lbl{position:absolute;top:26px;font-size:.72rem;color:var(--muted);transform:translateX(-50%);white-space:nowrap;font-family:var(--font-mono)}
+@media (prefers-reduced-motion:reduce){.bar .mark{transition:none}}
+
+table.ref{width:100%;border-collapse:collapse;font-size:.9rem}
+table.ref th{text-align:left;font-weight:600;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line)}
+table.ref td{padding:8px;border-bottom:1px solid var(--line)}
+table.ref td.num{text-align:right}
+.tblwrap{overflow-x:auto}
+
+.reverse{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;padding-top:4px;border-top:1px dashed var(--line)}
+.reverse .field{width:11rem}
+.reverse output{font-family:var(--font-mono);font-size:1.15rem;font-weight:600;padding-bottom:8px}
+
+.notes{font-size:.9rem;color:var(--fg);margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+.notes li::marker{color:var(--accent)}
+.src{font-size:.78rem;color:var(--muted)}
+
+/* Calculadoras simples */
+.simple{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:16px;max-width:620px}
+.simple .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:520px){.simple .grid{grid-template-columns:minmax(0,1fr)}}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;width:max-content}
+.seg button{border:0;background:var(--surface);padding:8px 16px;cursor:pointer}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
+.formula{font-family:var(--font-mono);font-size:.82rem;color:var(--muted)}
+.hint{font-size:.85rem;color:var(--muted);margin:0}
+
+/* VPO base */
+.scale{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.nopts .pts{display:none}
+.items{display:flex;flex-direction:column;margin:0;padding:0;list-style:none}
+.items>li{border-bottom:1px solid var(--line);padding:9px 0}
+.items>li:last-child{border-bottom:0}
+.chk{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start;cursor:pointer}
+.chk input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--accent)}
+.pts{font-family:var(--font-mono);font-size:.82rem;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.chk:has(input:checked) .pts{color:var(--accent);font-weight:600}
+.rg-label{font-size:.92rem;margin-bottom:6px}
+.radios{display:flex;flex-wrap:wrap;gap:6px}
+.radios label{border:1px solid var(--line);border-radius:999px;padding:4px 11px;font-size:.84rem;cursor:pointer;display:flex;gap:6px;align-items:baseline}
+.radios input{position:absolute;opacity:0;pointer-events:none}
+.radios label:has(input:checked){background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.radios label:has(input:checked) .pts{color:var(--on-accent)}
+.radios label:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:2px}
+.item-sub{display:block;font-size:.8rem;color:var(--muted)}
+.result .detail{font-size:.9rem}
+.scale .toolbar{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+
+/* VPO */
+.vpo{display:flex;flex-direction:column;gap:16px}
+.vpo-common{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.vpo-common .eyebrow{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600;align-self:center;width:100%}
+.vpo-common .field{width:9rem}
+.vpo-common .field.wide{width:19rem;max-width:100%}
+.chkline{display:flex;gap:8px;align-items:center;padding-bottom:9px;cursor:pointer;font-size:.92rem}
+.chkline input{width:18px;height:18px;margin:0;accent-color:var(--accent)}
+.scale-tabs{display:flex;flex-wrap:wrap;gap:6px}
+.scale-tabs .chip{display:flex;gap:7px;align-items:baseline}
+.scale-tabs .tag{font-family:var(--font-mono);font-size:.74rem;opacity:.75;font-variant-numeric:tabular-nums}
+.vpo-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,330px);gap:20px;align-items:start}
+.rcard{position:sticky;top:calc(env(safe-area-inset-top,0px) + var(--hdr,96px) + 12px);background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;min-width:0}
+@media (max-width:760px){.vpo-cols{grid-template-columns:minmax(0,1fr)}.rcard{position:static;order:-1}}
+.r-top{padding:16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:6px;background:var(--accent-soft)}
+.r-label{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
+.r-num{font-family:var(--font-mono);font-size:2.6rem;font-weight:600;line-height:1.05;font-variant-numeric:tabular-nums}
+.r-num small{font-size:1.05rem;color:var(--muted);font-weight:500;margin-left:4px}
+.r-sub{font-size:.88rem}
+.bands{display:flex;gap:3px;padding:12px 16px 4px}
+.band{flex:1;min-width:0;border-radius:6px;padding:6px 7px;background:var(--bg);border:1px solid transparent}
+.band .bl{font-family:var(--font-mono);font-size:.7rem;color:var(--muted)}
+.band .bv{font-size:.78rem;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.band.on.ok{background:var(--ok-soft);border-color:var(--ok)} .band.on.ok div{color:var(--ok)}
+.band.on.warn{background:var(--warn-soft);border-color:var(--warn)} .band.on.warn div{color:var(--warn)}
+.band.on.crit{background:var(--crit-soft);border-color:var(--crit)} .band.on.crit div{color:var(--crit)}
+.breakdown{padding:8px 16px 12px;font-family:var(--font-mono);font-size:.76rem;color:var(--muted)}
+.breakdown div{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-top:1px dotted var(--line)}
+.breakdown div:first-child{border-top:0}
+.breakdown b{color:var(--fg);font-weight:500;font-variant-numeric:tabular-nums;white-space:nowrap}
+.r-foot{padding:0 16px 14px;font-size:.78rem;color:var(--muted);line-height:1.45}
+.items>li.hdr{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);font-weight:600;padding:14px 0 4px;border-bottom:0}
+.auto{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:10px;align-items:start}
+.auto .ic{color:var(--accent);font-family:var(--font-mono);line-height:1.4}
+.auto.miss .item-sub{color:var(--warn)}
+.numrow{display:grid;grid-template-columns:minmax(0,1fr) 9rem auto;gap:10px;align-items:center}
+.selrow{display:flex;flex-direction:column;gap:6px}
+.hintrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;padding:7px 10px;border-radius:8px;background:var(--accent-soft);font-size:.84rem}
+.hintrow:empty{display:none}
+button.mini{border:1px solid var(--accent);background:var(--surface);color:var(--accent);border-radius:6px;padding:3px 10px;font-size:.8rem;font-weight:600;cursor:pointer;margin-left:auto}
+button.mini:hover{background:var(--accent);color:var(--on-accent)}
+.sum-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.sum-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:6px;cursor:pointer;text-align:left}
+.sum-card:hover{border-color:var(--accent)}
+.sum-card h3{font-size:1rem}
+.sum-card .who{font-size:.78rem;color:var(--muted)}
+.sum-card .v{font-family:var(--font-mono);font-size:1.6rem;font-weight:600;font-variant-numeric:tabular-nums}
+.sum-card .v small{font-size:.9rem;color:var(--muted);font-weight:500}
+.sum-card .incl{display:flex;gap:6px;align-items:center;font-size:.8rem;color:var(--muted);margin-top:auto;padding-top:6px;border-top:1px solid var(--line)}
+.sum-card .incl input{accent-color:var(--accent)}
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button.act{border:0;border-radius:8px;padding:9px 15px;font-weight:600;cursor:pointer;background:var(--accent);color:var(--on-accent)}
+button.act.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}
+.copied{font-size:.85rem;color:var(--ok)}
+pre.note-out{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;font-family:var(--font-mono);font-size:.8rem;line-height:1.65;white-space:pre-wrap;margin:0;overflow-x:auto}
+
+footer{margin-top:36px;font-size:.8rem;color:var(--muted);display:flex;flex-direction:column;gap:8px;max-width:72ch}
+footer h3{font-size:.85rem;color:var(--fg)}
+footer ol{margin:0;padding-left:18px}
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <h1>Synap<span>Calc</span></h1>
+      <div class="patient">
+        <label for="weight">Peso real</label>
+        <div class="unit-in"><input id="weight" type="number" inputmode="decimal" min="1" step="0.1" value="70"><em>kg</em></div>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" id="tabs"></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="panel" id="panel-inf" data-tab="Infusiones">
+    <div class="layout">
+      <div class="picker" id="picker"></div>
+      <div class="calc" id="calc"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-diu" data-tab="Diuresis" hidden>
+    <div class="simple">
+      <h2>Diuresis horaria</h2>
+      <div class="grid">
+        <label class="field"><span>Peso</span><div class="unit-in"><input id="d-w" type="number" inputmode="decimal" min="1" step="0.1"><em>kg</em></div></label>
+        <label class="field"><span>Diuresis total</span><div class="unit-in"><input id="d-v" type="number" inputmode="decimal" min="0" step="1" value="420"><em>ml</em></div></label>
+        <label class="field"><span>Periodo</span><div class="unit-in"><input id="d-h" type="number" inputmode="decimal" min="0.5" step="0.5" value="12"><em>h</em></div></label>
+      </div>
+      <div class="result" id="d-res"></div>
+      <p class="formula">Diuresis (ml/kg/h) = volumen ÷ peso ÷ horas</p>
+      <p class="hint">Criterio de diuresis KDIGO para LRA: estadio 1 &lt;0.5 ml/kg/h por 6–12 h · estadio 2 &lt;0.5 ml/kg/h ≥12 h · estadio 3 &lt;0.3 ml/kg/h ≥24 h o anuria ≥12 h.</p>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-pbw" data-tab="Peso predicho" hidden>
+    <div class="simple">
+      <h2>Peso corporal predicho (PBW)</h2>
+      <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+        <div class="field"><span>Sexo</span>
+          <div class="seg" id="p-sex"><button type="button" data-v="H" aria-pressed="true">Hombre</button><button type="button" data-v="M" aria-pressed="false">Mujer</button></div>
+        </div>
+        <label class="field"><span>Talla</span><div class="unit-in"><input id="p-t" type="number" inputmode="decimal" min="100" max="230" step="1" value="170"><em>cm</em></div></label>
+      </div>
+      <div class="result" id="p-res"></div>
+      <div class="tblwrap"><table class="ref" id="p-vt"></table></div>
+      <p class="formula" id="p-f"></p>
+      <p class="hint">Volumen corriente protector en SDRA: 4–8 ml/kg PBW (objetivo inicial 6 ml/kg), presión meseta ≤30 cmH₂O (ARDSNet; ATS/ESICM 2024).</p>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-vpo" data-tab="Riesgo quirúrgico" hidden>
+    <div class="vpo">
+      <div class="vpo-common">
+        <span class="eyebrow">Datos comunes · se aplican a todas las escalas que los usan</span>
+        <label class="field"><span>Edad</span><div class="unit-in"><input id="v-edad" type="number" inputmode="numeric" min="0" max="120" step="1" placeholder="—"><em>años</em></div></label>
+        <label class="field"><span>Creatinina</span><div class="unit-in"><input id="v-cr" type="number" inputmode="decimal" min="0" step="0.01" placeholder="—"><em>mg/dl</em></div></label>
+        <label class="field wide"><span>Clase ASA</span><select id="v-asa">
+          <option value="1">I · Sano</option><option value="2">II · Enfermedad sistémica leve</option>
+          <option value="3">III · Enfermedad sistémica grave</option><option value="4">IV · Amenaza constante para la vida</option>
+          <option value="5">V · Moribundo</option></select></label>
+        <label class="chkline"><input id="v-urg" type="checkbox">Cirugía de urgencia</label>
+      </div>
+      <div class="scale-tabs" id="vpo-tabs" role="tablist" aria-label="Escalas"></div>
+      <div class="vpo-cols" id="vpo-cols">
+        <div class="scale" id="vpo-items"></div>
+        <aside class="rcard" id="vpo-res" aria-live="polite"></aside>
+      </div>
+      <div id="vpo-sum" class="vpo" hidden>
+        <div class="sum-grid" id="sum-grid"></div>
+        <div class="actions">
+          <button type="button" class="act" id="btn-copy">Copiar para la nota</button>
+          <button type="button" class="act ghost" id="btn-reset">Limpiar todo</button>
+          <span class="copied" id="copied" hidden>Copiado</span>
+        </div>
+        <pre class="note-out" id="note-out"></pre>
+      </div>
+    </div>
+  </section>
+
+
+  <footer>
+    <p><strong>Uso clínico:</strong> herramienta de apoyo. Verifique siempre dosis, dilución y velocidad contra el protocolo de su unidad y la condición del paciente. Las diluciones precargadas son estándar sugeridas en 100 ml y se pueden editar; los cambios se guardan en este dispositivo.</p>
+    <h3>Referencias de dosis</h3>
+    <ol>
+      <li>Evans L, et al. Surviving Sepsis Campaign 2021. Crit Care Med 2021;49:e1063. Actualización SSC 2026.</li>
+      <li>Devlin JW, et al. PADIS Guidelines. Crit Care Med 2018;46:e825; Focused Update 2025.</li>
+      <li>Papazian L, et al. ACURASYS. N Engl J Med 2010;363:1107. Murray MJ, et al. Guía de BNM en UCI, Crit Care Med 2016;44:2079.</li>
+      <li>Panchal AR, et al. AHA ACLS 2023 Focused Update. Circulation 2023;148:e187. Joglar JA, et al. ACC/AHA FA 2023.</li>
+      <li>Umpierrez GE, et al. Hyperglycemic crises in adults with diabetes: consensus report. Diabetes Care 2024;47:1257.</li>
+      <li>McDonagh TA, et al. ESC Heart Failure 2021/2023. KDIGO AKI 2012. ARDSNet, N Engl J Med 2000;342:1301.</li>
+    </ol>
+    <h3>Referencias de riesgo quirúrgico</h3>
+    <ol>
+      <li>Lee TH, et al. Circulation 1999;100:1043. Duceppe E, et al. Guía CCS perioperatoria, Can J Cardiol 2017;33:17.</li>
+      <li>Goldman L, et al. N Engl J Med 1977;297:845. Detsky AS, et al. J Gen Intern Med 1986;1:211.</li>
+      <li>Canet J, et al. ARISCAT. Anesthesiology 2010;113:1338.</li>
+      <li>Caprini JA. Dis Mon 2005;51:70. Gould MK, et al. ACCP 9.ª ed. Chest 2012;141:e227S.</li>
+      <li>Gupta PK, et al. MICA. Circulation 2011;124:381.</li>
+      <li>Hlatky MA, et al. DASI. Am J Cardiol 1989;64:651. Wijeysundera DN, et al. METS. Lancet 2018;391:2631.</li>
+      <li>Thompson A, et al. ACC/AHA Perioperatorio 2024. Circulation 2024;150:e351. Halvorsen S, et al. ESC 2022. ASA Physical Status Classification 2020.</li>
+    </ol>
+  </footer>
+</main>
+
+<script>
+// ---------- Datos de fármacos ----------
+// unit: unidad de dosis. amt/amtUnit/vol: dilución por defecto. start/max en la misma unidad.
+// refKg: los rangos se expresan por kg aunque la unidad mostrada no lo sea (insulina).
+const GROUPS = ["Vasoactivos","Sedoanalgesia","Bloqueo neuromuscular","Antiarrítmicos","Otros"];
+const DRUGS = [
+  {id:"norad",name:"Noradrenalina",g:0,unit:"mcg/kg/min",amt:8,au:"mg",vol:100,start:0.05,max:1,
+   notes:["Primera línea en choque séptico. Inicio 0.01–0.05; rango habitual 0.05–0.5.","Con NA ≥0.25–0.5 mcg/kg/min añadir vasopresina.","&gt;1 mcg/kg/min = choque refractario (reportes hasta 3)."]},
+  {id:"adre",name:"Adrenalina",g:0,unit:"mcg/kg/min",amt:4,au:"mg",vol:100,start:0.02,max:0.5,
+   notes:["Tercera línea en choque séptico o bajo gasto con hipotensión. Rango 0.01–0.5; hasta 1 en refractario.","Vigilar lactato (efecto β2), hiperglucemia y taquiarritmias."]},
+  {id:"vaso",name:"Vasopresina",g:0,unit:"U/min",amt:20,au:"U",vol:100,start:0.03,max:0.04,alt:"U/h",
+   notes:["Dosis fija 0.03 U/min (VASST); no se titula como la noradrenalina.","Rescate hasta 0.06 U/min; dosis altas se asocian a isquemia digital/mesentérica."]},
+  {id:"dopa",name:"Dopamina",g:0,unit:"mcg/kg/min",amt:400,au:"mg",vol:100,start:5,max:20,
+   notes:["SSC la desaconseja como vasopresor; más arritmias que NA (SOAP II).","Uso limitado a bradicardia sintomática seleccionada (5–20 mcg/kg/min)."]},
+  {id:"dobu",name:"Dobutamina",g:0,unit:"mcg/kg/min",amt:250,au:"mg",vol:100,start:2.5,max:20,
+   notes:["Disfunción miocárdica con hipoperfusión persistente pese a volumen y PAM adecuadas.","Rango 2.5–20; la mayoría responde con ≤10."]},
+  {id:"milri",name:"Milrinona",g:0,unit:"mcg/kg/min",amt:20,au:"mg",vol:100,start:0.125,max:0.75,
+   notes:["Bolo 50 mcg/kg habitualmente se omite por hipotensión.","Reducir dosis en ERC (eliminación renal)."]},
+  {id:"levo",name:"Levosimendán",g:0,unit:"mcg/kg/min",amt:12.5,au:"mg",vol:100,start:0.05,max:0.2,
+   notes:["Infusión de 24 h a 0.05–0.2 mcg/kg/min; sin bolo si PAS &lt;100.","Efecto hemodinámico 7–9 días por metabolito activo."]},
+  {id:"fenil",name:"Fenilefrina",g:0,unit:"mcg/kg/min",amt:10,au:"mg",vol:100,start:0.5,max:6,
+   notes:["Agonista α1 puro; opción si taquiarritmia limita otros vasopresores.","Puede reducir gasto cardiaco por aumento de poscarga."]},
+  {id:"ntg",name:"Nitroglicerina",g:0,unit:"mcg/min",amt:50,au:"mg",vol:100,start:5,max:200,
+   notes:["Titular 5–10 mcg/min cada 3–5 min. En EAP hipertensivo hasta 400 mcg/min.","Taquifilaxia tras 24–48 h. Usar equipo sin PVC si es posible."]},
+  {id:"nps",name:"Nitroprusiato",g:0,unit:"mcg/kg/min",amt:50,au:"mg",vol:100,start:0.3,max:10,
+   notes:["Proteger de la luz. Titular cada 5 min.","&gt;2 mcg/kg/min prolongado eleva riesgo de toxicidad por cianuro; 10 mcg/kg/min no más de 10 min."]},
+
+  {id:"fenta",name:"Fentanilo",g:1,unit:"mcg/kg/h",amt:1000,au:"mcg",vol:100,start:0.7,max:10,
+   notes:["PADIS: 0.7–10 mcg/kg/h; bolo 1–2 mcg/kg.","Lipofílico: se acumula en infusiones prolongadas y obesidad."]},
+  {id:"mida",name:"Midazolam",g:1,unit:"mg/kg/h",amt:100,au:"mg",vol:100,start:0.02,max:0.1,
+   notes:["PADIS: 0.02–0.1 mg/kg/h. Preferir sedación sin benzodiacepinas (más delirium y días de VM).","Acumula en ERC, hepatopatía y obesidad. Estado epiléptico refractario: dosis mayores por protocolo."]},
+  {id:"propo",name:"Propofol",g:1,unit:"mg/kg/h",amt:1000,au:"mg",vol:100,start:0.3,max:3,
+   presets:[{l:"1% (10 mg/ml)",amt:1000,vol:100},{l:"2% (20 mg/ml)",amt:2000,vol:100}],
+   notes:["Se administra sin diluir. PADIS: 5–50 mcg/kg/min (0.3–3 mg/kg/h).","Riesgo de PRIS con &gt;4 mg/kg/h por &gt;48 h. Vigilar triglicéridos; aporta 1.1 kcal/ml (1%)."]},
+  {id:"dexme",name:"Dexmedetomidina",g:1,unit:"mcg/kg/h",amt:400,au:"mcg",vol:100,start:0.2,max:1.5,
+   notes:["PADIS: 0.2–1.5 mcg/kg/h. Evitar bolo (bradicardia, hipotensión).","Update PADIS 2025: sugerida sobre propofol cuando se busca sedación ligera o menos delirium."]},
+  {id:"keta",name:"Ketamina",g:1,unit:"mg/kg/h",amt:500,au:"mg",vol:100,start:0.1,max:2,
+   notes:["Analgesia coadyuvante (PADIS): 0.06–0.3 mg/kg/h. Sedación: 0.5–2 mg/kg/h.","Preserva estímulo respiratorio y PA; broncodilatador."]},
+  {id:"morf",name:"Morfina",g:1,unit:"mg/h",amt:100,au:"mg",vol:100,start:2,max:30,
+   notes:["PADIS: 2–30 mg/h.","Evitar en ERC (metabolito M6G). Libera histamina: hipotensión."]},
+  {id:"remi",name:"Remifentanilo",g:1,unit:"mcg/kg/min",amt:5,au:"mg",vol:100,start:0.025,max:0.25,
+   notes:["PADIS: 0.5–15 mcg/kg/h (≈0.008–0.25 mcg/kg/min).","Metabolismo por esterasas: útil en falla renal/hepática. Hiperalgesia al suspender."]},
+  {id:"bupre",name:"Buprenorfina",g:1,unit:"mcg/h",amt:900,au:"mcg",vol:100,start:25,max:100,alt:"24h",
+   notes:["Agonista parcial μ con techo para depresión respiratoria; no requiere ajuste renal.","Referencia: 0.3–0.6 mg IV c/6–8 h equivale a ≈25–100 mcg/h (0.6–2.4 mg/24 h). Evidencia en infusión continua limitada.","Revertir con naloxona puede requerir dosis altas y prolongadas."]},
+
+  {id:"rocu",name:"Rocuronio",g:2,unit:"mcg/kg/min",amt:500,au:"mg",vol:100,start:8,max:12,
+   notes:["Bolo 0.6–1.2 mg/kg. Monitorizar TOF (objetivo 1–2/4).","Reversión con sugammadex. Asegurar sedación profunda antes de iniciar."]},
+  {id:"vecu",name:"Vecuronio",g:2,unit:"mcg/kg/min",amt:100,au:"mg",vol:100,start:0.8,max:1.7,
+   notes:["Bolo 0.08–0.1 mg/kg.","Metabolito activo acumula en falla renal/hepática; mayor riesgo de miopatía con esteroides."]},
+  {id:"cisa",name:"Cisatracurio",g:2,unit:"mcg/kg/min",amt:200,au:"mg",vol:100,start:1,max:10,
+   notes:["Rango 1–10 mcg/kg/min; habitual 1–3. Eliminación de Hofmann: preferido en falla orgánica.","ACURASYS (SDRA): bolo 15 mg + 37.5 mg/h por 48 h (18.8 ml/h con 200 mg/100 ml)."]},
+
+  {id:"amio",name:"Amiodarona",g:3,unit:"mg/min",amt:450,au:"mg",vol:100,start:0.5,max:1,
+   notes:["Bolo 150 mg en 10 min. Luego 1 mg/min × 6 h y 0.5 mg/min × 18 h.","Máximo 2.2 g/24 h. Concentración &gt;2 mg/ml: vía central."]},
+  {id:"esmo",name:"Esmolol",g:3,unit:"mcg/kg/min",amt:1000,au:"mg",vol:100,start:50,max:300,
+   notes:["Bolo 500 mcg/kg en 1 min; subir 50 mcg/kg/min cada 4 min.","Control de FC: máx 200. Emergencia hipertensiva/disección: hasta 300."]},
+  {id:"lido",name:"Lidocaína",g:3,unit:"mg/min",amt:400,au:"mg",vol:100,start:1,max:4,
+   notes:["Bolo 1–1.5 mg/kg; mantenimiento 1–4 mg/min.","Toxicidad neurológica: reducir en IC, hepatopatía y edad avanzada."]},
+  {id:"dilti",name:"Diltiazem",g:3,unit:"mg/h",amt:100,au:"mg",vol:100,start:5,max:15,
+   notes:["Bolo 0.25 mg/kg en 2 min (segundo bolo 0.35 mg/kg).","Evitar en FEVI reducida o IC descompensada."]},
+
+  {id:"insu",name:"Insulina rápida",g:4,unit:"U/h",amt:100,au:"U",vol:100,start:0.1,max:0.14,refKg:true,
+   notes:["CAD/EHH (consenso ADA/EASD 2024): 0.1 U/kg/h (0.05–0.14); bolo opcional.","Con glucosa &lt;250 mg/dl bajar a 0.05 U/kg/h y añadir dextrosa. No iniciar con K &lt;3.5."]},
+  {id:"hepa",name:"Heparina no fraccionada",g:4,unit:"U/kg/h",amt:10000,au:"U",vol:100,start:12,max:18,
+   notes:["SCA: bolo 60 U/kg (máx 4000), 12 U/kg/h (máx 1000 U/h). TEP/TVP: bolo 80 U/kg, 18 U/kg/h.","Ajustar según TTPa o anti-Xa; sin techo fijo en enfermedad tromboembólica."]},
+  {id:"furo",name:"Furosemida",g:4,unit:"mg/h",amt:100,au:"mg",vol:100,start:5,max:40,
+   notes:["Bolo previo 40–80 mg IV (o 1–2.5× la dosis oral habitual).","Rango usual 5–40 mg/h; dosis mayores aumentan riesgo de ototoxicidad."]},
+  {id:"labe",name:"Labetalol",g:4,unit:"mg/min",amt:200,au:"mg",vol:100,start:0.5,max:2,
+   notes:["Bolo 20 mg; infusión 0.5–2 mg/min.","Dosis acumulada máxima 300 mg/24 h."]},
+  {id:"nica",name:"Nicardipino",g:4,unit:"mg/h",amt:20,au:"mg",vol:100,start:5,max:15,
+   notes:["Iniciar 5 mg/h; subir 2.5 mg/h cada 5–15 min.","Al llegar a meta, reducir a 3 mg/h."]},
+  {id:"mag",name:"Sulfato de magnesio",g:4,unit:"g/h",amt:10,au:"g",vol:100,start:1,max:2,
+   notes:["Preeclampsia: impregnación 4–6 g en 20 min, mantenimiento 1–2 g/h.","Vigilar reflejos, FR y diuresis. Antídoto: gluconato de calcio 1 g IV."]}
+];
+
+// ---------- Utilidades ----------
+const F = {mcg:1, mg:1000, g:1e6, U:1};
+const $ = s => document.querySelector(s);
+const store = {
+  get(k,d){try{const v=localStorage.getItem("synapcalc."+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
+  set(k,v){try{localStorage.setItem("synapcalc."+k,JSON.stringify(v))}catch(e){}}
+};
+function fmt(v){
+  if(!isFinite(v)) return "—";
+  const a=Math.abs(v);
+  const d = a>=100?0 : a>=10?1 : a>=1?2 : 3;
+  return v.toLocaleString("es-MX",{minimumFractionDigits:0,maximumFractionDigits:d});
+}
+function parseUnit(u){
+  const p=u.split("/");
+  return {num:p[0], perKg:p.includes("kg"), perMin:p[p.length-1]==="min"};
+}
+const num = el => { const v=parseFloat(el.value); return isFinite(v)?v:NaN; };
+
+// ---------- Estado ----------
+const weightEl = $("#weight");
+weightEl.value = store.get("weight", 70);
+let current = store.get("drug","norad");
+if(!DRUGS.find(d=>d.id===current)) current="norad";
+const rates = store.get("rates",{norad:10});
+const dils = store.get("dils",{});
+
+// ---------- Pestañas ----------
+const panels=[...document.querySelectorAll("section.panel")];
+const tabs=$("#tabs");
+panels.forEach((p,i)=>{
+  const b=document.createElement("button");
+  b.type="button"; b.role="tab"; b.textContent=p.dataset.tab; b.id="tab-"+p.id;
+  b.onclick=()=>showTab(p.id);
+  tabs.appendChild(b);
+});
+function showTab(id){
+  panels.forEach(p=>{p.hidden=p.id!==id; $("#tab-"+p.id).setAttribute("aria-selected",p.id===id)});
+  store.set("tab",id);
+}
+showTab(store.get("tab","panel-inf"));
+
+// ---------- Selector ----------
+const picker=$("#picker");
+GROUPS.forEach((g,gi)=>{
+  const wrap=document.createElement("div"); wrap.className="group";
+  wrap.innerHTML=`<h3>${g}</h3><div class="chips"></div>`;
+  DRUGS.filter(d=>d.g===gi).forEach(d=>{
+    const b=document.createElement("button");
+    b.type="button"; b.className="chip"; b.textContent=d.name; b.dataset.id=d.id;
+    b.onclick=()=>{current=d.id;store.set("drug",d.id);renderCalc();};
+    wrap.querySelector(".chips").appendChild(b);
+  });
+  picker.appendChild(wrap);
+});
+
+// ---------- Panel de cálculo ----------
+const calc=$("#calc");
+function getDil(d){ return dils[d.id] || {amt:d.amt, vol:d.vol}; }
+
+function renderCalc(){
+  const d=DRUGS.find(x=>x.id===current);
+  document.querySelectorAll(".chip[data-id]").forEach(c=>c.setAttribute("aria-pressed",c.dataset.id===d.id));
+  const dil=getDil(d);
+  const presets = d.presets ? `<div class="presets">${d.presets.map((p,i)=>`<button type="button" class="chip" data-p="${i}">${p.l}</button>`).join("")}</div>` : "";
+  calc.innerHTML=`
+    <div class="calc-head"><h2>${d.name}</h2><span class="tag">${GROUPS[d.g]} · ${d.unit}</span></div>
+    <div class="inputs">
+      <label class="field rate"><span>Velocidad</span>
+        <div class="unit-in"><input id="rate" type="number" inputmode="decimal" min="0" step="0.1" value="${rates[d.id]??""}" placeholder="0"><em>ml/h</em></div></label>
+      <div class="field"><span>Dilución</span>
+        <div class="dil">
+          <input id="amt" type="number" inputmode="decimal" min="0" step="any" value="${dil.amt}" aria-label="Cantidad de fármaco"><em>${d.au} en</em>
+          <input id="vol" type="number" inputmode="decimal" min="1" step="any" value="${dil.vol}" aria-label="Volumen total"><em>ml</em>
+        </div>
+        <div class="dil-meta"><span class="num" id="conc"></span><span id="dilstate"></span>${presets}</div>
+      </div>
+    </div>
+    <div class="result" id="res"></div>
+    <div class="bar" id="bar" aria-hidden="true"></div>
+    <div class="tblwrap"><table class="ref" id="ref"></table></div>
+    <div class="reverse">
+      <label class="field"><span>Dosis objetivo</span>
+        <div class="unit-in"><input id="target" type="number" inputmode="decimal" min="0" step="any" placeholder="${d.start}"><em>${d.refKg?d.unit.replace("/h","/kg/h"):d.unit}</em></div></label>
+      <output id="tout">→ — ml/h</output>
+    </div>
+    <ul class="notes">${d.notes.map(n=>`<li>${n}</li>`).join("")}</ul>`;
+  ["rate","amt","vol","target"].forEach(id=>$("#"+id).addEventListener("input",()=>update(d,id)));
+  calc.querySelectorAll("[data-p]").forEach(b=>b.onclick=()=>{
+    const p=d.presets[+b.dataset.p]; $("#amt").value=p.amt; $("#vol").value=p.vol; update(d,"amt");
+  });
+  update(d);
+}
+
+function update(d,src){
+  const w=num(weightEl), rate=num($("#rate")), amt=num($("#amt")), vol=num($("#vol"));
+  if(src==="rate"){ rates[d.id]=$("#rate").value; store.set("rates",rates); }
+  if(src==="amt"||src==="vol"){
+    if(amt===d.amt && vol===d.vol) delete dils[d.id]; else if(amt>0&&vol>0) dils[d.id]={amt,vol};
+    store.set("dils",dils);
+  }
+  const u=parseUnit(d.unit);
+  const conc = amt*F[d.au]/F[u.num]/vol;                 // unidad del numerador por ml
+  const needW = u.perKg || d.refKg;
+  const wOk = w>0;
+  // ml/h -> dosis
+  const toDose = r => r*conc/(u.perMin?60:1)/(u.perKg?w:1);
+  const toRate = x => x*(u.perKg?w:1)*(u.perMin?60:1)/conc;
+  const rng = x => d.refKg ? x*w : x;                    // rango en la unidad mostrada
+
+  const isDef = !dils[d.id];
+  const pre = d.presets && d.presets.find(p=>p.amt===amt&&p.vol===vol);
+  $("#conc").textContent = conc>0 ? `= ${fmt(conc)} ${u.num}/ml` : "";
+  $("#dilstate").innerHTML = isDef || pre ? `<span>${pre?"Presentación comercial":"Estándar sugerida"}</span>` :
+    `<button type="button" class="linkbtn" id="reset">Restaurar ${fmt(d.amt)} ${d.au}/${d.vol} ml</button>`;
+  const rb=$("#reset"); if(rb) rb.onclick=()=>{$("#amt").value=d.amt;$("#vol").value=d.vol;update(d,"amt");};
+
+  const res=$("#res"), bar=$("#bar"), ref=$("#ref");
+  if(needW && !wOk){ res.innerHTML=`<div class="big"><b>—</b><span>${d.unit}</span></div><span class="alt">Captura el peso del paciente arriba.</span>`; bar.innerHTML=""; ref.innerHTML=""; $("#tout").textContent="→ — ml/h"; return; }
+  if(!(conc>0)){ res.innerHTML=`<div class="big"><b>—</b><span>${d.unit}</span></div><span class="alt">Revisa la dilución.</span>`; bar.innerHTML=""; ref.innerHTML=""; return; }
+
+  const s=rng(d.start), m=rng(d.max);
+  const dose = rate>=0 ? toDose(rate) : NaN;
+  let pill="";
+  if(isFinite(dose) && rate>0){
+    if(dose>m*1.0001) pill=`<span class="pill crit">Supera la dosis máxima (${fmt(m)})</span>`;
+    else if(dose>=m*0.8) pill=`<span class="pill warn">Cerca de la dosis máxima</span>`;
+    else if(dose>=s*0.9999) pill=`<span class="pill ok">En rango terapéutico</span>`;
+    else pill=`<span class="pill low">Por debajo de la dosis de inicio</span>`;
+  }
+  let alt="";
+  if(isFinite(dose)){
+    if(d.alt==="U/h") alt=`= ${fmt(dose*60)} U/h`;
+    if(d.alt==="24h") alt=`= ${fmt(dose*24)} ${u.num}/24 h${w>0?` · ${fmt(dose/w)} ${u.num}/kg/h`:""}`;
+    if(d.refKg) alt=`= ${fmt(dose/w)} U/kg/h`;
+  }
+  res.innerHTML=`<div class="big"><b>${isFinite(dose)?fmt(dose):"—"}</b><span>${d.unit}</span></div>${alt?`<span class="alt num">${alt}</span>`:""}${pill}`;
+
+  // Barra de rango
+  const top=Math.max(m*1.3, isFinite(dose)?dose*1.05:0);
+  const pct=x=>Math.min(100,Math.max(0,x/top*100));
+  bar.innerHTML=`<div class="track"></div><div class="zone" style="left:${pct(s)}%;width:${pct(m)-pct(s)}%"></div>
+    <span class="lbl" style="left:${pct(s)}%">${fmt(s)}</span><span class="lbl" style="left:${pct(m)}%">${fmt(m)}</span>
+    ${isFinite(dose)&&rate>0?`<div class="mark" style="left:${pct(dose)}%"></div>`:""}`;
+
+  // Tabla de referencia para este paciente
+  const lbl = x => d.refKg ? `${fmt(x)} U/kg/h <span style="color:var(--muted)">(${fmt(x*w)} U/h)</span>` : `${fmt(x)} ${d.unit}`;
+  ref.innerHTML=`<thead><tr><th>Referencia${needW?` · ${fmt(w)} kg`:""}</th><th>Dosis</th><th style="text-align:right">Velocidad</th></tr></thead>
+    <tbody><tr><td>Inicio</td><td>${lbl(d.start)}</td><td class="num">${fmt(toRate(s))} ml/h</td></tr>
+    <tr><td>Máxima</td><td>${lbl(d.max)}</td><td class="num">${fmt(toRate(m))} ml/h</td></tr></tbody>`;
+
+  // Dosis objetivo -> ml/h
+  const t=num($("#target"));
+  $("#tout").textContent = t>0 ? `→ ${fmt(toRate(rng(t)))} ml/h` : "→ — ml/h";
+}
+
+weightEl.addEventListener("input",()=>{store.set("weight",weightEl.value); renderCalc(); syncDiu(); });
+renderCalc();
+
+// ---------- Diuresis ----------
+const dw=$("#d-w"), dv=$("#d-v"), dh=$("#d-h");
+let diuOwnW=false;
+function syncDiu(){ if(!diuOwnW) dw.value=weightEl.value; diu(); }
+function diu(){
+  const w=num(dw), v=num(dv), h=num(dh), r=$("#d-res");
+  if(!(w>0&&v>=0&&h>0)){ r.innerHTML=`<div class="big"><b>—</b><span>ml/kg/h</span></div>`; return; }
+  const x=v/w/h;
+  let pill;
+  if(v===0) pill=h>=12?`<span class="pill crit">Anuria ≥12 h · KDIGO 3</span>`:`<span class="pill crit">Anuria</span>`;
+  else if(x<0.3 && h>=24) pill=`<span class="pill crit">&lt;0.3 ml/kg/h ≥24 h · KDIGO 3</span>`;
+  else if(x<0.5 && h>=12) pill=`<span class="pill crit">&lt;0.5 ml/kg/h ≥12 h · KDIGO 2</span>`;
+  else if(x<0.5 && h>=6) pill=`<span class="pill warn">&lt;0.5 ml/kg/h ≥6 h · KDIGO 1</span>`;
+  else if(x<0.5) pill=`<span class="pill warn">Oliguria (periodo &lt;6 h)</span>`;
+  else pill=`<span class="pill ok">Diuresis adecuada (≥0.5 ml/kg/h)</span>`;
+  r.innerHTML=`<div class="big"><b>${fmt(x)}</b><span>ml/kg/h</span></div><span class="alt num">${fmt(v/h)} ml/h · ${fmt(v/h*24)} ml/24 h</span>${pill}`;
+}
+dw.addEventListener("input",()=>{diuOwnW=true;diu();});
+[dv,dh].forEach(e=>e.addEventListener("input",diu));
+syncDiu();
+
+// ---------- PBW ----------
+let sex=store.get("sex","H");
+const pt=$("#p-t");
+function pbw(){
+  document.querySelectorAll("#p-sex button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===sex));
+  const base = sex==="H"?50:45.5, t=num(pt);
+  $("#p-f").textContent=`PBW = ${base} + 0.91 × (talla en cm − 152.4)`;
+  if(!(t>0)){ $("#p-res").innerHTML=`<div class="big"><b>—</b><span>kg</span></div>`; $("#p-vt").innerHTML=""; return; }
+  const p=base+0.91*(t-152.4);
+  $("#p-res").innerHTML=`<div class="big"><b>${fmt(p)}</b><span>kg PBW</span></div>`;
+  $("#p-vt").innerHTML=`<thead><tr><th>Vt</th><th style="text-align:right">Volumen</th></tr></thead><tbody>${
+    [4,6,8].map(k=>`<tr><td>${k} ml/kg${k===6?" · objetivo inicial":""}</td><td class="num">${Math.round(p*k)} ml</td></tr>`).join("")}</tbody>`;
+}
+document.querySelectorAll("#p-sex button").forEach(b=>b.onclick=()=>{sex=b.dataset.v;store.set("sex",sex);pbw();});
+pt.addEventListener("input",pbw);
+pbw();
+
+// ---------- Riesgo quirúrgico (VPO) ----------
+const hdr=document.querySelector("header.top");
+const setHdr=()=>document.documentElement.style.setProperty("--hdr",hdr.offsetHeight+"px");
+setHdr(); window.addEventListener("resize",setHdr);
+// Tipos de ítem: chk (casilla), rad (opción única), sel (lista), num (valor numérico),
+// auto (derivado de los datos comunes), asa (selector ligado al ASA común), hdr (encabezado).
+const ROM=["","I","II","III","IV","V"];
+const ASA_COEF=[null,-5.17,-3.29,-1.92,-0.95,0];
+const ASA_DESC=["",
+ "Paciente sano, no fumador, sin o con mínimo consumo de alcohol.",
+ "Enfermedad sistémica leve sin limitación funcional: fumador, embarazo, obesidad (IMC 30–40), DM o HAS bien controladas.",
+ "Enfermedad sistémica grave con limitación funcional: DM o HAS mal controladas, EPOC, IMC ≥40, hepatitis activa, marcapasos, FEVI moderadamente reducida, ERC en diálisis, IAM/EVC/AIT &gt;3 meses.",
+ "Enfermedad sistémica grave que amenaza la vida: IAM/EVC/AIT &lt;3 meses, isquemia o valvulopatía grave activa, FEVI muy reducida, sepsis, CID, ERC sin diálisis programada.",
+ "Moribundo, no se espera que sobreviva sin la cirugía: aneurisma roto, trauma masivo, hemorragia intracraneal con efecto de masa."];
+const VC = Object.assign({edad:null,cr:null,asa:2,urg:false}, store.get("vpoCommon",{}));
+const ageAuto = (label, f) => ({t:"auto", label, calc:c => c.edad==null ? [0,"sin capturar",true] : [f(c.edad), `${c.edad} años`]});
+const urgAuto = pts => ({t:"auto", label:"Cirugía de urgencia", calc:c => [c.urg?pts:0, c.urg?"Sí":"No"]});
+const band = (l,v,k) => ({l,v,k});
+
+const SCALES = [
+ {id:"rcri", name:"Lee (RCRI)", sub:"Índice de riesgo cardiaco revisado · 1 punto por criterio", items:[
+   {t:"chk",label:"Cirugía de alto riesgo",pts:1,sub:"Intraperitoneal, intratorácica o vascular suprainguinal"},
+   {t:"chk",label:"Cardiopatía isquémica",pts:1,sub:"IAM previo, angina, uso de nitratos, prueba de esfuerzo positiva u ondas Q"},
+   {t:"chk",label:"Insuficiencia cardiaca",pts:1,sub:"Historia de IC, EAP, DPN, estertores, S3 o redistribución en Rx"},
+   {t:"chk",label:"Enfermedad cerebrovascular",pts:1,sub:"EVC o AIT previo"},
+   {t:"chk",label:"Diabetes con tratamiento con insulina",pts:1},
+   {t:"chk",label:"Creatinina &gt;2 mg/dl",pts:1,sug:c=>c.cr==null?null:c.cr>2,sugTxt:c=>`Creatinina ${fmt(c.cr)} mg/dl ${c.cr>2?"cumple":"no cumple"} el criterio.`}],
+  interp(s){
+   const i=Math.min(s,3), L=[0.4,0.9,6.6,11], C=[3.9,6,10.1,15];
+   return {label:"Complicación cardiaca mayor", big:fmt(L[i]), unit:"%", lvl:["ok","ok","warn","crit"][i],
+    pill:`Clase ${["I","II","III","IV"][i]} · ${s} de 6 criterios`,
+    sub:`Muerte cardiaca, IAM o paro no fatal. En cohortes contemporáneas (CCS 2017): <b>${fmt(C[i])}%</b> a 30 días.`,
+    bands:[band("0","0.4%","ok"),band("1","0.9%","ok"),band("2","6.6%","warn"),band("≥3","11%","crit")], on:i,
+    foot:"Lee 1999, cohorte de validación (n = 1422). Con RCRI ≥1, edad ≥65 años o 45–64 con enfermedad cardiovascular: BNP/NT-proBNP y troponina basal (CCS 2017, ESC 2022).",
+    tag:`${fmt(L[i])}%`, line:`${s}/6 puntos, clase ${["I","II","III","IV"][i]}. Complicación cardiaca mayor ${fmt(L[i])}% (Lee 1999) / ${fmt(C[i])}% (CCS 2017).`};
+  }},
+ {id:"gupta", name:"Gupta (MICA)", sub:"Infarto o paro cardiaco perioperatorio · modelo NSQIP", dec2:true, allParts:true, items:[
+   {t:"auto",label:"Edad × 0.02",calc:c=>c.edad==null?[0,"sin capturar",true]:[0.02*c.edad,`${c.edad} años`]},
+   {t:"auto",label:"Clase ASA",calc:c=>[ASA_COEF[c.asa],`ASA ${ROM[c.asa]}`]},
+   {t:"sel",label:"Estado funcional",d:0,o:[["Independiente",0],["Parcialmente dependiente",0.65],["Totalmente dependiente",1.03]]},
+   {t:"sel",label:"Creatinina",d:0,o:[["Normal (≤1.5 mg/dl)",0],["Elevada (&gt;1.5 mg/dl)",0.61],["Desconocida",-0.10]],
+     sug:c=>c.cr==null?null:(c.cr>1.5?1:0), sugTxt:c=>`Creatinina ${fmt(c.cr)} mg/dl corresponde a «${c.cr>1.5?"Elevada":"Normal"}».`},
+   {t:"sel",label:"Tipo de cirugía",d:5,o:[["Mama",-1.61],["Venosa",-1.09],["Urología",-0.26],["Bariátrica",-0.25],["Anorrectal",-0.16],
+     ["Hernia (ventral, inguinal, femoral)",0],["Cuello (tiroides / paratiroides)",0.18],["Columna",0.21],["Torácica no cardiaca",0.40],["Piel",0.54],
+     ["Vesícula, apéndice, suprarrenal o bazo",0.59],["ORL (excepto tiroides / paratiroides)",0.71],["Obstétrica / ginecológica",0.76],
+     ["Ortopédica y extremidad no vascular",0.80],["Vascular periférica",0.86],["Cardiaca",1.01],["Otra abdominal",1.13],["Intestinal",1.14],
+     ["Intestino anterior / hepatopancreatobiliar",1.39],["Cerebral",1.40],["Aórtica",1.60]]}],
+  interp(s){
+   const x=-5.25+s, r=100*Math.exp(x)/(1+Math.exp(x));
+   const i = r<1?0 : r<5?1 : 2;
+   return {label:"IAM o paro cardiaco a 30 días", big:r.toFixed(2), unit:"%", lvl:["ok","warn","crit"][i],
+    pill:["Riesgo bajo (&lt;1%)","Riesgo elevado (1–5%)","Riesgo alto (≥5%)"][i],
+    sub:`Predictor lineal x = −5.25 + ${s.toFixed(2)} = <b>${x.toFixed(3)}</b>. Riesgo = eˣ / (1 + eˣ).`,
+    bands:[band("&lt;1%","Bajo","ok"),band("1–5%","Elevado","warn"),band("≥5%","Alto","crit")], on:i,
+    foot:"Gupta 2011: derivado en 211 410 pacientes del NSQIP; estadístico C 0.874 frente a 0.747 del RCRI. ACC/AHA 2024: riesgo ≥1% = riesgo cardiaco elevado.",
+    tag:`${r.toFixed(2)}%`, line:`riesgo de IAM o paro cardiaco a 30 días ${r.toFixed(2)}% (${["bajo","elevado","alto"][i]}).`};
+  }},
+ {id:"goldman", name:"Goldman", sub:"Índice de riesgo cardiaco multifactorial (1977)", items:[
+   {t:"chk",label:"Galope S3 o ingurgitación yugular",pts:11},
+   {t:"chk",label:"IAM en los últimos 6 meses",pts:10},
+   {t:"chk",label:"Ritmo no sinusal o extrasístoles auriculares en el último ECG",pts:7},
+   {t:"chk",label:"&gt;5 extrasístoles ventriculares/min en cualquier momento previo",pts:7},
+   ageAuto("Edad &gt;70 años", e=>e>70?5:0),
+   urgAuto(4),
+   {t:"chk",label:"Cirugía intraperitoneal, intratorácica o aórtica",pts:3},
+   {t:"chk",label:"Estenosis aórtica significativa",pts:3},
+   {t:"chk",label:"Mal estado general",pts:3,sub:"PaO₂ &lt;60 o PaCO₂ &gt;50 mmHg, K &lt;3 o HCO₃ &lt;20 mEq/l, BUN &gt;50 o Cr &gt;3 mg/dl, TGO elevada, hepatopatía crónica o postración",
+     sug:c=>c.cr!=null&&c.cr>3?true:null, sugTxt:c=>`Creatinina ${fmt(c.cr)} mg/dl (&gt;3) cumple un criterio de mal estado general.`}],
+  interp(s){
+   const i = s<=5?0 : s<=12?1 : s<=25?2 : 3;
+   const comp=["0.7%","5%","11%","22%"], death=["0.2%","2%","2%","56%"];
+   return {label:"Complicaciones cardiacas graves", big:comp[i].replace("%",""), unit:"%", lvl:["ok","warn","crit","crit"][i],
+    pill:`Clase ${["I","II","III","IV"][i]} · ${s} puntos`, sub:`Muerte de causa cardiaca: <b>${death[i]}</b>.`,
+    bands:[band("0–5","I","ok"),band("6–12","II","warn"),band("13–25","III","crit"),band("≥26","IV","crit")], on:i,
+    foot:"Goldman 1977. Índice histórico; las guías actuales (ACC/AHA 2024, ESC 2022) prefieren RCRI o NSQIP/MICA.",
+    tag:`Clase ${["I","II","III","IV"][i]}`, line:`${s} puntos, clase ${["I","II","III","IV"][i]}. Complicaciones cardiacas graves ${comp[i]}, muerte cardiaca ${death[i]}.`};
+  }},
+ {id:"detsky", name:"Detsky", sub:"Índice multifactorial modificado (1986)", items:[
+   {t:"rad",label:"Infarto de miocardio",o:[["No",0],["&gt;6 meses",5],["≤6 meses",10]]},
+   {t:"rad",label:"Angina (CCS)",o:[["No / I–II",0],["Clase III",10],["Clase IV",20]]},
+   {t:"chk",label:"Angina inestable en los últimos 6 meses",pts:10},
+   {t:"rad",label:"Edema agudo pulmonar",o:[["No",0],["Alguna vez",5],["Última semana",10]]},
+   {t:"chk",label:"Sospecha de estenosis aórtica crítica",pts:20},
+   {t:"chk",label:"Ritmo no sinusal o sinusal con extrasístoles auriculares en ECG",pts:5},
+   {t:"chk",label:"&gt;5 extrasístoles ventriculares/min en cualquier momento",pts:5},
+   {t:"chk",label:"Mal estado general",pts:5,sub:"Mismos criterios que Goldman"},
+   ageAuto("Edad &gt;70 años", e=>e>70?5:0),
+   urgAuto(10)],
+  interp(s){
+   const i = s<=15?0 : s<=30?1 : 2;
+   return {label:"Riesgo cardiaco perioperatorio", big:String(s), unit:"pts", lvl:["ok","warn","crit"][i],
+    pill:`Clase ${["I","II","III"][i]} · riesgo ${["bajo","intermedio","alto"][i]}`, sub:"",
+    bands:[band("0–15","I · bajo","ok"),band("20–30","II · intermedio","warn"),band("&gt;30","III · alto","crit")], on:i,
+    foot:"Detsky 1986. Índice histórico; usar junto con RCRI o MICA.",
+    tag:`Clase ${["I","II","III"][i]}`, line:`${s} puntos, clase ${["I","II","III"][i]} (riesgo ${["bajo","intermedio","alto"][i]}).`};
+  }},
+ {id:"ariscat", name:"ARISCAT", sub:"Complicaciones pulmonares posoperatorias", items:[
+   ageAuto("Edad", e=>e<=50?0:e<=80?3:16),
+   {t:"num",label:"SpO₂ preoperatoria (aire ambiente)",unit:"%",calc:v=>v>=96?0:v>=91?8:24},
+   {t:"chk",label:"Infección respiratoria en el último mes",pts:17,sub:"Fiebre y antibiótico por infección respiratoria en los 30 días previos"},
+   {t:"num",label:"Hemoglobina preoperatoria",unit:"g/dl",calc:v=>v<=10?11:0},
+   {t:"rad",label:"Incisión quirúrgica",o:[["Periférica",0],["Abdominal superior",15],["Intratorácica",24]]},
+   {t:"rad",label:"Duración de la cirugía",o:[["&lt;2 h",0],["2–3 h",16],["&gt;3 h",23]]},
+   urgAuto(8)],
+  interp(s){
+   const i = s<26?0 : s<45?1 : 2, r=["1.6","13.3","42.1"][i];
+   return {label:"Complicaciones pulmonares", big:String(s), unit:"pts", lvl:["ok","warn","crit"][i],
+    pill:`Riesgo ${["bajo","intermedio","alto"][i]} · ${r}%`, sub:"Insuficiencia respiratoria, infección, derrame, atelectasia, neumotórax, broncoespasmo o neumonitis por aspiración.",
+    bands:[band("&lt;26","1.6%","ok"),band("26–44","13.3%","warn"),band("≥45","42.1%","crit")], on:i,
+    foot:"Canet 2010 (n = 2464). Edad, SpO₂ o Hb sin capturar cuentan 0 puntos.",
+    tag:`${s} pts`, line:`${s} puntos, riesgo ${["bajo","intermedio","alto"][i]} de complicaciones pulmonares posoperatorias (${r}%).`};
+  }},
+ {id:"caprini", name:"Caprini", sub:"Riesgo de enfermedad tromboembólica venosa (2005)", items:[
+   ageAuto("Edad", e=>e<=40?0:e<=60?1:e<=74?2:3),
+   {t:"hdr",label:"1 punto cada uno"},
+   ...["Cirugía menor","IMC &gt;25 kg/m²","Edema de miembros inferiores (actual)","Venas varicosas","Embarazo o puerperio",
+     "Abortos espontáneos recurrentes o inexplicados","Anticonceptivos orales o terapia hormonal","Sepsis (&lt;1 mes)",
+     "Enfermedad pulmonar grave, incluida neumonía (&lt;1 mes)","EPOC o función pulmonar anormal","IAM agudo",
+     "Insuficiencia cardiaca (&lt;1 mes)","Enfermedad inflamatoria intestinal","Paciente médico en reposo en cama"].map(l=>({t:"chk",label:l,pts:1})),
+   {t:"hdr",label:"2 puntos cada uno"},
+   ...["Cirugía mayor abierta (&gt;45 min)","Cirugía laparoscópica (&gt;45 min)","Cirugía artroscópica","Cáncer actual o previo",
+     "Reposo en cama (&gt;72 h)","Inmovilización con yeso o férula","Acceso venoso central"].map(l=>({t:"chk",label:l,pts:2})),
+   {t:"hdr",label:"3 puntos cada uno"},
+   ...["Antecedente de TVP o TEP","Antecedente familiar de trombosis","Factor V de Leiden","Protrombina 20210A","Anticoagulante lúpico",
+     "Anticuerpos anticardiolipina","Homocisteína sérica elevada","Trombocitopenia inducida por heparina","Otra trombofilia congénita o adquirida"].map(l=>({t:"chk",label:l,pts:3})),
+   {t:"hdr",label:"5 puntos cada uno"},
+   ...["Artroplastia electiva mayor de miembro inferior","Fractura de cadera, pelvis o pierna (&lt;1 mes)","EVC (&lt;1 mes)",
+     "Politraumatismo (&lt;1 mes)","Lesión medular aguda con parálisis (&lt;1 mes)"].map(l=>({t:"chk",label:l,pts:5}))],
+  interp(s){
+   const i = s===0?0 : s<=2?1 : s<=4?2 : 3;
+   const T=[["muy bajo","&lt;0.5%","Deambulación temprana."],["bajo","≈1.5%","Profilaxis mecánica, de preferencia compresión neumática intermitente."],
+     ["moderado","≈3%","HBPM o HNF a dosis profiláctica, o compresión neumática si hay alto riesgo de sangrado."],
+     ["alto","≈6%","HBPM o HNF más profilaxis mecánica; considerar profilaxis extendida en cirugía oncológica abdominopélvica."]][i];
+   return {label:"Tromboembolismo venoso", big:String(s), unit:"pts", lvl:["ok","ok","warn","crit"][i],
+    pill:`Riesgo ${T[0]} · ${T[1]}`, sub:`<b>Profilaxis sugerida:</b> ${T[2]}`,
+    bands:[band("0","&lt;0.5%","ok"),band("1–2","1.5%","ok"),band("3–4","3%","warn"),band("≥5","6%","crit")], on:i,
+    foot:"Riesgo basal sin profilaxis en cirugía general y abdominopélvica (ACCP 2012). Ajustar según riesgo de sangrado.",
+    tag:`${s} pts`, line:`${s} puntos, riesgo ${T[0]} de TEV (${T[1].replace("&lt;","<")} sin profilaxis). Profilaxis sugerida: ${T[2]}`};
+  }},
+ {id:"asa", name:"ASA", sub:"Clasificación del estado físico · ligada a «Datos comunes»", items:[
+   {t:"asa",label:"Estado físico"},
+   {t:"auto",label:"Sufijo E (urgencia)",calc:c=>[0,c.urg?"Sí":"No"]}],
+  interp(s,c){
+   return {label:"Estado físico", big:`ASA ${ROM[c.asa]}${c.urg?" E":""}`, unit:"", lvl:c.asa<=2?"ok":c.asa===3?"warn":"crit",
+    pill:"", sub:ASA_DESC[c.asa], bands:[], on:-1, noBreak:true,
+    foot:"ASA Physical Status Classification System, actualización 2020. ASA VI (donador con muerte encefálica) no aplica a riesgo quirúrgico.",
+    tag:`${ROM[c.asa]}${c.urg?"E":""}`, line:`clase ${ROM[c.asa]}${c.urg?" E":""}. ${txt(ASA_DESC[c.asa])}`};
+  }},
+ {id:"dasi", name:"DASI / METs", sub:"Capacidad funcional · Duke Activity Status Index", dec:true, items:[
+   ["Cuidarse solo: comer, vestirse, bañarse, ir al baño",2.75],["Caminar dentro de casa",1.75],
+   ["Caminar 1–2 cuadras en terreno plano",2.75],["Subir un piso de escaleras o una cuesta",5.5],
+   ["Correr una distancia corta",8],["Tareas ligeras del hogar: sacudir, lavar platos",2.7],
+   ["Tareas moderadas: barrer, aspirar, cargar el mandado",3.5],["Tareas pesadas: tallar pisos, mover muebles pesados",8],
+   ["Jardinería: rastrillar, deshierbar, podar el pasto",4.5],["Tener relaciones sexuales",5.25],
+   ["Recreación moderada: bailar, golf, boliche, tenis de dobles",6],["Deportes extenuantes: natación, tenis individual, fútbol, básquetbol",7.5]
+  ].map(([label,pts])=>({t:"chk",label,pts})),
+  interp(s){
+   const vo2=0.43*s+9.6, mets=vo2/3.5, i = mets<4?0 : s<34?1 : 2;
+   return {label:"Capacidad funcional", big:fmt(mets), unit:"METs", lvl:["crit","warn","ok"][i],
+    pill:[`&lt;4 METs · capacidad pobre`,`≥4 METs · DASI &lt;34`,`DASI ≥34 · buena capacidad`][i],
+    sub:`DASI <b>${fmt(s)}</b> · VO₂ pico estimado <b>${fmt(vo2)} ml/kg/min</b> (0.43 × DASI + 9.6).`,
+    bands:[band("&lt;4 METs","Pobre","crit"),band("DASI &lt;34","Intermedia","warn"),band("DASI ≥34","Buena","ok")], on:i,
+    foot:"Estudio METS (Wijeysundera 2018): DASI &lt;34 se asoció a mayor riesgo de muerte o IAM a 30 días; mejor predictor que la valoración subjetiva.",
+    tag:`${fmt(mets)} METs`, line:`DASI ${fmt(s)}, ${fmt(mets)} METs (VO₂ pico ${fmt(vo2)} ml/kg/min). ${["Capacidad funcional pobre (<4 METs).","Capacidad ≥4 METs con DASI <34.","Buena capacidad funcional (DASI ≥34)."][i]}`};
+  }}
+];
+
+function txt(html){ const e=document.createElement("span"); e.innerHTML=html; return e.textContent; }
+const vpoState = store.get("vpoState",{});
+let vpoIncl = store.get("vpoIncl",{});
+let vpoCur = store.get("vpo","rcri");
+if(vpoCur!=="resumen" && !SCALES.find(s=>s.id===vpoCur)) vpoCur="rcri";
+
+function vals(sc){
+  if(!vpoState[sc.id]) return sc.items.map(it=>it.t==="rad"?0 : it.t==="sel"?it.d : it.t==="chk"?false : null);
+  return vpoState[sc.id];
+}
+function compute(sc){
+  const v=vals(sc); let s=0; const parts=[], miss=[];
+  sc.items.forEach((it,i)=>{
+    let p=0, lab=null;
+    if(it.t==="chk"){ if(v[i]){p=it.pts; lab=it.label;} }
+    else if(it.t==="rad"||it.t==="sel"){ const o=it.o[v[i]]; p=o[1]; lab=`${it.label}: ${o[0]}`; }
+    else if(it.t==="num"){ if(v[i]!=null){ p=it.calc(v[i]); lab=`${it.label} ${fmt(v[i])} ${it.unit}`; } else miss.push(it.label); }
+    else if(it.t==="auto"){ const r=it.calc(VC); p=r[0]; lab=`${it.label}: ${r[1]}`; if(r[2]) miss.push(it.label); }
+    s+=p;
+    if(lab && (p!==0 || sc.allParts)) parts.push([lab,p]);
+  });
+  s=Math.round(s*100)/100;
+  return {s, parts, miss, r:sc.interp(s,VC)};
+}
+const ptsTxt=(p,sc)=> sc.dec2 ? (p<0?"−":"+")+Math.abs(p).toFixed(2) : p>0 ? `+${sc.dec?fmt(p):p}` : "0";
+
+// Datos comunes
+const ve=$("#v-edad"), vcr=$("#v-cr"), vasa=$("#v-asa"), vurg=$("#v-urg");
+ve.value=VC.edad??""; vcr.value=VC.cr??""; vasa.value=VC.asa; vurg.checked=VC.urg;
+function readCommon(){
+  const e=parseFloat(ve.value), c=parseFloat(vcr.value);
+  VC.edad=isFinite(e)?e:null; VC.cr=isFinite(c)?c:null; VC.asa=+vasa.value; VC.urg=vurg.checked;
+  store.set("vpoCommon",VC);
+  renderVpo();
+}
+[ve,vcr].forEach(el=>el.addEventListener("input",readCommon));
+[vasa,vurg].forEach(el=>el.addEventListener("change",readCommon));
+
+// Pestañas de escalas
+const vtabs=$("#vpo-tabs");
+vtabs.innerHTML = SCALES.map(s=>`<button type="button" class="chip" role="tab" data-s="${s.id}">${s.name}<span class="tag" id="tag-${s.id}"></span></button>`).join("")
+  + `<button type="button" class="chip" role="tab" data-s="resumen">Resumen</button>`;
+vtabs.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>{vpoCur=b.dataset.s;store.set("vpo",vpoCur);renderVpo(true);});
+
+function itemHTML(sc,it,i,v){
+  const hint = it.sug ? `<div class="hintrow" id="hint-${i}"></div>` : "";
+  switch(it.t){
+    case "hdr": return `<li class="hdr">${it.label}</li>`;
+    case "chk": return `<li><label class="chk"><input type="checkbox" data-i="${i}" ${v[i]?"checked":""}><span>${it.label}${it.sub?`<span class="item-sub">${it.sub}</span>`:""}</span><span class="pts">${ptsTxt(it.pts,sc)}</span></label>${hint}</li>`;
+    case "rad": return `<li><div class="rg-label">${it.label}</div><div class="radios" role="radiogroup">${it.o.map((o,j)=>
+      `<label><input type="radio" name="${sc.id}-${i}" data-i="${i}" value="${j}" ${v[i]===j?"checked":""}>${o[0]}<span class="pts">${ptsTxt(o[1],sc)}</span></label>`).join("")}</div></li>`;
+    case "sel": return `<li><label class="selrow"><span class="rg-label">${it.label}</span><select data-i="${i}">${it.o.map((o,j)=>
+      `<option value="${j}" ${v[i]===j?"selected":""}>${txt(o[0])}  (${ptsTxt(o[1],sc)})</option>`).join("")}</select></label>${hint}</li>`;
+    case "num": return `<li><label class="numrow"><span>${it.label}</span><span class="unit-in"><input type="number" inputmode="decimal" step="any" data-i="${i}" value="${v[i]??""}" placeholder="—"><em>${it.unit}</em></span><span class="pts" id="np-${i}"></span></label></li>`;
+    case "auto": { const r=it.calc(VC);
+      return `<li><div class="auto${r[2]?" miss":""}"><span class="ic" aria-hidden="true">↳</span><span>${it.label}<span class="item-sub">${r[2]?"Captura la edad en «Datos comunes»":`${r[1]} · desde datos comunes`}</span></span><span class="pts">${ptsTxt(r[0],sc)}</span></div></li>`; }
+    case "asa": return `<li><div class="rg-label">${it.label}</div><div class="radios" role="radiogroup">${[1,2,3,4,5].map(k=>
+      `<label><input type="radio" name="asa-common" data-asa="${k}" ${VC.asa===k?"checked":""}>${ROM[k]}</label>`).join("")}</div></li>`;
+  }
+}
+
+function renderVpo(full){
+  const isSum = vpoCur==="resumen";
+  vtabs.querySelectorAll("[data-s]").forEach(c=>c.setAttribute("aria-selected",c.dataset.s===vpoCur));
+  vtabs.querySelectorAll("[data-s]").forEach(c=>c.setAttribute("aria-pressed",c.dataset.s===vpoCur));
+  SCALES.forEach(sc=>{ $("#tag-"+sc.id).textContent = compute(sc).r.tag; });
+  $("#vpo-cols").hidden=isSum; $("#vpo-sum").hidden=!isSum;
+  if(isSum){ renderSummary(); return; }
+  const sc=SCALES.find(s=>s.id===vpoCur), v=vals(sc);
+  const box=$("#vpo-items");
+  box.innerHTML=`<div class="toolbar"><div><h2>${sc.name}</h2><span class="hint">${sc.sub}</span></div>
+      <button type="button" class="linkbtn" id="vpo-clear">Limpiar</button></div>
+    <ul class="items${sc.nopts?" nopts":""}">${sc.items.map((it,i)=>itemHTML(sc,it,i,v)).join("")}</ul>`;
+  box.querySelectorAll("[data-i]").forEach(inp=>{
+    const ev = inp.type==="number" ? "input" : "change";
+    inp.addEventListener(ev,()=>{
+      const i=+inp.dataset.i, cur=vals(sc).slice();
+      if(inp.type==="checkbox") cur[i]=inp.checked;
+      else if(inp.type==="number"){ const n=parseFloat(inp.value); cur[i]=isFinite(n)?n:null; }
+      else cur[i]=+inp.value;
+      vpoState[sc.id]=cur; store.set("vpoState",vpoState);
+      paintResult(sc);
+    });
+  });
+  box.querySelectorAll("[data-asa]").forEach(r=>r.addEventListener("change",()=>{vasa.value=r.dataset.asa; readCommon();}));
+  $("#vpo-clear").onclick=()=>{delete vpoState[sc.id]; store.set("vpoState",vpoState); renderVpo();};
+  paintResult(sc);
+}
+
+function paintResult(sc){
+  const {s,parts,miss,r}=compute(sc), v=vals(sc);
+  // sugerencias y puntos de campos numéricos
+  sc.items.forEach((it,i)=>{
+    if(it.sug){
+      const el=$("#hint-"+i); if(!el) return;
+      const want=it.sug(VC);
+      const have = it.t==="chk" ? !!v[i] : v[i];
+      if(want===null || (it.t==="chk" ? want===have : want===have)) { el.innerHTML=""; return; }
+      el.innerHTML=`<span>${it.sugTxt(VC)}</span><button type="button" class="mini">${it.t==="chk"?(want?"Marcar criterio":"Quitar criterio"):"Aplicar"}</button>`;
+      el.querySelector("button").onclick=()=>{
+        const cur=vals(sc).slice(); cur[i]= it.t==="chk" ? !!want : want;
+        vpoState[sc.id]=cur; store.set("vpoState",vpoState); renderVpo();
+      };
+    }
+    if(it.t==="num"){ const el=$("#np-"+i); if(el) el.textContent = v[i]==null ? "" : ptsTxt(it.calc(v[i]),sc); }
+  });
+  const res=$("#vpo-res");
+  res.innerHTML=`<div class="r-top"><div class="r-label">${r.label}</div>
+      <div class="r-num">${r.big}${r.unit?`<small>${r.unit}</small>`:""}</div>
+      ${r.pill?`<span class="pill ${r.lvl}">${r.pill}</span>`:""}
+      ${r.sub?`<div class="r-sub">${r.sub}</div>`:""}</div>
+    ${r.bands.length?`<div class="bands">${r.bands.map((b,j)=>`<div class="band ${b.k}${j===r.on?" on":""}"><div class="bl">${b.l}</div><div class="bv">${b.v}</div></div>`).join("")}</div>`:""}
+    ${r.noBreak?"":`<div class="breakdown">${parts.length?parts.map(p=>`<div><span>${p[0]}</span><b>${ptsTxt(p[1],sc)}</b></div>`).join(""):`<div><span>Ningún criterio marcado</span><b>0</b></div>`}
+      ${sc.dec2?"":`<div><span>Total</span><b>${fmt(s)}</b></div>`}</div>`}
+    ${miss.length?`<div class="r-foot" style="color:var(--warn)">Sin capturar (cuenta 0): ${miss.map(txt).join(", ")}.</div>`:""}
+    <div class="r-foot">${r.foot}</div>`;
+  SCALES.forEach(x=>{ $("#tag-"+x.id).textContent = compute(x).r.tag; });
+}
+
+// Resumen
+function renderSummary(){
+  const grid=$("#sum-grid");
+  grid.innerHTML = SCALES.map(sc=>{
+    const {r}=compute(sc), inc = vpoIncl[sc.id] ?? (!!vpoState[sc.id] || sc.id==="asa");
+    return `<div class="sum-card" data-go="${sc.id}" tabindex="0" role="button" aria-label="Abrir ${txt(sc.name)}">
+      <h3>${sc.name}</h3><span class="who">${r.label}</span>
+      <span class="v">${r.big}${r.unit?`<small> ${r.unit}</small>`:""}</span>
+      ${r.pill?`<span class="pill ${r.lvl}">${r.pill}</span>`:""}
+      <label class="incl" data-stop><input type="checkbox" data-incl="${sc.id}" ${inc?"checked":""}>Incluir en la nota</label></div>`;
+  }).join("");
+  grid.querySelectorAll("[data-go]").forEach(c=>{
+    const go=e=>{ if(e.target.closest("[data-stop]")) return; vpoCur=c.dataset.go; store.set("vpo",vpoCur); renderVpo(); };
+    c.addEventListener("click",go); c.addEventListener("keydown",e=>{ if(e.key==="Enter") go(e); });
+  });
+  grid.querySelectorAll("[data-incl]").forEach(x=>x.addEventListener("change",()=>{vpoIncl[x.dataset.incl]=x.checked; store.set("vpoIncl",vpoIncl); buildNote();}));
+  buildNote();
+}
+function buildNote(){
+  const t=["VALORACIÓN DE RIESGO PREOPERATORIO",
+    `Edad: ${VC.edad==null?"no capturada":VC.edad+" años"} · Creatinina: ${VC.cr==null?"no capturada":fmt(VC.cr)+" mg/dl"} · ASA ${ROM[VC.asa]}${VC.urg?" E":""} · Cirugía ${VC.urg?"de urgencia":"electiva"}`];
+  SCALES.forEach(sc=>{
+    const inc = vpoIncl[sc.id] ?? (!!vpoState[sc.id] || sc.id==="asa");
+    if(!inc) return;
+    const {parts,r}=compute(sc);
+    t.push("", `${txt(sc.name)}: ${txt(r.line)}`);
+    if(!r.noBreak){
+      const pos = parts.filter(p=>p[1]!==0||sc.allParts).map(p=>txt(p[0])+(sc.id==="gupta"?"":` (${ptsTxt(p[1],sc)})`));
+      t.push(`  ${sc.id==="gupta"?"Variables":"Criterios"}: ${pos.length?pos.join("; "):"ninguno presente"}.`);
+    }
+  });
+  $("#note-out").textContent=t.join("\n");
+}
+$("#btn-copy").onclick=()=>{
+  const s=$("#note-out").textContent, ok=()=>{const c=$("#copied"); c.hidden=false; setTimeout(()=>c.hidden=true,1800);};
+  const fb=()=>{ const r=document.createRange(); r.selectNodeContents($("#note-out")); const sel=getSelection(); sel.removeAllRanges(); sel.addRange(r); };
+  try{ navigator.clipboard.writeText(s).then(ok,fb); }catch(e){ fb(); }
+};
+$("#btn-reset").onclick=()=>{
+  SCALES.forEach(sc=>delete vpoState[sc.id]); vpoIncl={};
+  Object.assign(VC,{edad:null,cr:null,asa:2,urg:false});
+  ve.value=""; vcr.value=""; vasa.value=2; vurg.checked=false;
+  store.set("vpoState",vpoState); store.set("vpoIncl",vpoIncl); store.set("vpoCommon",VC);
+  renderVpo();
+};
+renderVpo();
+</script>
