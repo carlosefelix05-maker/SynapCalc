@@ -300,7 +300,7 @@ footer ol{margin:0;padding-left:18px}
     <h3>Referencias de riesgo quirúrgico</h3>
     <ol>
       <li>Lee TH, et al. Circulation 1999;100:1043. Duceppe E, et al. Guía CCS perioperatoria, Can J Cardiol 2017;33:17.</li>
-      <li>Goldman L, et al. N Engl J Med 1977;297:845. Detsky AS, et al. J Gen Intern Med 1986;1:211.</li>
+      <li>Dakik HA, et al. AUB-HAS2. J Am Coll Cardiol 2019;73:3067. Dakik HA, et al. J Am Heart Assoc 2020;9:e016228.</li>
       <li>Canet J, et al. ARISCAT. Anesthesiology 2010;113:1338.</li>
       <li>Caprini JA. Dis Mon 2005;51:70. Gould MK, et al. ACCP 9.ª ed. Chest 2012;141:e227S.</li>
       <li>Gupta PK, et al. MICA. Circulation 2011;124:381.</li>
@@ -611,12 +611,12 @@ const SCALES = [
    {t:"chk",label:"Creatinina &gt;2 mg/dl",pts:1,sug:c=>c.cr==null?null:c.cr>2,sugTxt:c=>`Creatinina ${fmt(c.cr)} mg/dl ${c.cr>2?"cumple":"no cumple"} el criterio.`}],
   interp(s){
    const i=Math.min(s,3), L=[0.4,0.9,6.6,11], C=[3.9,6,10.1,15];
-   return {label:"Complicación cardiaca mayor", big:fmt(L[i]), unit:"%", lvl:["ok","ok","warn","crit"][i],
+   return {label:"Muerte, IAM o paro cardiaco a 30 días", big:fmt(C[i]), unit:"%", lvl:["ok","warn","crit","crit"][i],
     pill:`Clase ${["I","II","III","IV"][i]} · ${s} de 6 criterios`,
-    sub:`Muerte cardiaca, IAM o paro no fatal. En cohortes contemporáneas (CCS 2017): <b>${fmt(C[i])}%</b> a 30 días.`,
-    bands:[band("0","0.4%","ok"),band("1","0.9%","ok"),band("2","6.6%","warn"),band("≥3","11%","crit")], on:i,
-    foot:"Lee 1999, cohorte de validación (n = 1422). Con RCRI ≥1, edad ≥65 años o 45–64 con enfermedad cardiovascular: BNP/NT-proBNP y troponina basal (CCS 2017, ESC 2022).",
-    tag:`${fmt(L[i])}%`, line:`${s}/6 puntos, clase ${["I","II","III","IV"][i]}. Complicación cardiaca mayor ${fmt(L[i])}% (Lee 1999) / ${fmt(C[i])}% (CCS 2017).`};
+    sub:`Riesgo en cohortes contemporáneas (CCS 2017). En la cohorte original de Lee 1999 era ${fmt(L[i])}%.`,
+    bands:[band("0","3.9%","ok"),band("1","6%","warn"),band("2","10.1%","crit"),band("≥3","15%","crit")], on:i,
+    foot:"Duceppe 2017 (guía CCS): recalibración del RCRI en cohortes prospectivas con vigilancia sistemática de troponina; el riesgo original de Lee 1999 subestima los eventos actuales. Con RCRI ≥1, edad ≥65 años o 45–64 con enfermedad cardiovascular: BNP/NT-proBNP y troponina basal (CCS 2017, ESC 2022).",
+    tag:`${fmt(C[i])}%`, line:`${s}/6 puntos, clase ${["I","II","III","IV"][i]}. Riesgo de muerte, IAM o paro cardiaco a 30 días ${fmt(C[i])}% (cohorte contemporánea, CCS 2017).`};
   }},
  {id:"gupta", name:"Gupta (MICA)", sub:"Infarto o paro cardiaco perioperatorio · modelo NSQIP", dec2:true, allParts:true, items:[
    {t:"auto",label:"Edad × 0.02",calc:c=>c.edad==null?[0,"sin capturar",true]:[0.02*c.edad,`${c.edad} años`]},
@@ -639,44 +639,23 @@ const SCALES = [
     foot:"Gupta 2011: derivado en 211 410 pacientes del NSQIP; estadístico C 0.874 frente a 0.747 del RCRI. ACC/AHA 2024: riesgo ≥1% = riesgo cardiaco elevado.",
     tag:`${r.toFixed(2)}%`, line:`riesgo de IAM o paro cardiaco a 30 días ${r.toFixed(2)}% (${["bajo","elevado","alto"][i]}).`};
   }},
- {id:"goldman", name:"Goldman", sub:"Índice de riesgo cardiaco multifactorial (1977)", items:[
-   {t:"chk",label:"Galope S3 o ingurgitación yugular",pts:11},
-   {t:"chk",label:"IAM en los últimos 6 meses",pts:10},
-   {t:"chk",label:"Ritmo no sinusal o extrasístoles auriculares en el último ECG",pts:7},
-   {t:"chk",label:"&gt;5 extrasístoles ventriculares/min en cualquier momento previo",pts:7},
-   ageAuto("Edad &gt;70 años", e=>e>70?5:0),
-   urgAuto(4),
-   {t:"chk",label:"Cirugía intraperitoneal, intratorácica o aórtica",pts:3},
-   {t:"chk",label:"Estenosis aórtica significativa",pts:3},
-   {t:"chk",label:"Mal estado general",pts:3,sub:"PaO₂ &lt;60 o PaCO₂ &gt;50 mmHg, K &lt;3 o HCO₃ &lt;20 mEq/l, BUN &gt;50 o Cr &gt;3 mg/dl, TGO elevada, hepatopatía crónica o postración",
-     sug:c=>c.cr!=null&&c.cr>3?true:null, sugTxt:c=>`Creatinina ${fmt(c.cr)} mg/dl (&gt;3) cumple un criterio de mal estado general.`}],
+ {id:"aub", name:"AUB-HAS2", sub:"Riesgo cardiovascular en cirugía no cardiaca · 1 punto por elemento", items:[
+   {t:"chk",label:"Antecedente de cardiopatía",pts:1,sub:"IAM previo, angioplastia coronaria, cirugía cardiaca, insuficiencia cardiaca, FA o valvulopatía moderada/grave por ecocardiograma"},
+   {t:"chk",label:"Angina o disnea",pts:1,sub:"Síntomas de cardiopatía presentes en la valoración"},
+   ageAuto("Edad ≥75 años", e=>e>=75?1:0),
+   {t:"num",label:"Hemoglobina preoperatoria",unit:"g/dl",calc:v=>v<12?1:0},
+   {t:"chk",label:"Cirugía vascular",pts:1},
+   urgAuto(1)],
   interp(s){
-   const i = s<=5?0 : s<=12?1 : s<=25?2 : 3;
-   const comp=["0.7%","5%","11%","22%"], death=["0.2%","2%","2%","56%"];
-   return {label:"Complicaciones cardiacas graves", big:comp[i].replace("%",""), unit:"%", lvl:["ok","warn","crit","crit"][i],
-    pill:`Clase ${["I","II","III","IV"][i]} · ${s} puntos`, sub:`Muerte de causa cardiaca: <b>${death[i]}</b>.`,
-    bands:[band("0–5","I","ok"),band("6–12","II","warn"),band("13–25","III","crit"),band("≥26","IV","crit")], on:i,
-    foot:"Goldman 1977. Índice histórico; las guías actuales (ACC/AHA 2024, ESC 2022) prefieren RCRI o NSQIP/MICA.",
-    tag:`Clase ${["I","II","III","IV"][i]}`, line:`${s} puntos, clase ${["I","II","III","IV"][i]}. Complicaciones cardiacas graves ${comp[i]}, muerte cardiaca ${death[i]}.`};
-  }},
- {id:"detsky", name:"Detsky", sub:"Índice multifactorial modificado (1986)", items:[
-   {t:"rad",label:"Infarto de miocardio",o:[["No",0],["&gt;6 meses",5],["≤6 meses",10]]},
-   {t:"rad",label:"Angina (CCS)",o:[["No / I–II",0],["Clase III",10],["Clase IV",20]]},
-   {t:"chk",label:"Angina inestable en los últimos 6 meses",pts:10},
-   {t:"rad",label:"Edema agudo pulmonar",o:[["No",0],["Alguna vez",5],["Última semana",10]]},
-   {t:"chk",label:"Sospecha de estenosis aórtica crítica",pts:20},
-   {t:"chk",label:"Ritmo no sinusal o sinusal con extrasístoles auriculares en ECG",pts:5},
-   {t:"chk",label:"&gt;5 extrasístoles ventriculares/min en cualquier momento",pts:5},
-   {t:"chk",label:"Mal estado general",pts:5,sub:"Mismos criterios que Goldman"},
-   ageAuto("Edad &gt;70 años", e=>e>70?5:0),
-   urgAuto(10)],
-  interp(s){
-   const i = s<=15?0 : s<=30?1 : 2;
-   return {label:"Riesgo cardiaco perioperatorio", big:String(s), unit:"pts", lvl:["ok","warn","crit"][i],
-    pill:`Clase ${["I","II","III"][i]} · riesgo ${["bajo","intermedio","alto"][i]}`, sub:"",
-    bands:[band("0–15","I · bajo","ok"),band("20–30","II · intermedio","warn"),band("&gt;30","III · alto","crit")], on:i,
-    foot:"Detsky 1986. Índice histórico; usar junto con RCRI o MICA.",
-    tag:`Clase ${["I","II","III"][i]}`, line:`${s} puntos, clase ${["I","II","III"][i]} (riesgo ${["bajo","intermedio","alto"][i]}).`};
+   const i=Math.min(s,4), R=["0.3","1.6","5.6","11","17.5"], g = s<=1?0 : s<=3?1 : 2;
+   const mx=["Sin pruebas cardiovasculares adicionales; optimizar el tratamiento de la cardiopatía de base.",
+     "ECG basal y optimizar tratamiento. BNP/NT-proBNP, troponina, ecocardiograma o prueba de estrés solo si hay síntomas o si el resultado cambiaría el manejo.",
+     "ECG basal y optimizar tratamiento. BNP/NT-proBNP, troponina, ecocardiograma o prueba de estrés solo si hay síntomas o si el resultado cambiaría el manejo. No diferir una cirugía urgente por la puntuación."][g];
+   return {label:"Muerte, IAM o EVC a 30 días", big:R[i], unit:"%", lvl:["ok","warn","crit"][g],
+    pill:`Riesgo ${["bajo","intermedio","alto"][g]} · ${s} de 6 elementos`, sub:`<b>Conducta:</b> ${mx}`,
+    bands:[band("0","0.3%","ok"),band("1","1.6%","ok"),band("2","5.6%","warn"),band("3","11%","warn"),band("&gt;3","17.5%","crit")], on:i,
+    foot:"Dakik 2019 (JACC): derivado en &gt;3000 pacientes y validado en ACS NSQIP; los porcentajes corresponden a la cohorte de validación. Discriminación superior al RCRI en todas las especialidades quirúrgicas (Dakik 2020, JAHA). Hb sin capturar cuenta 0.",
+    tag:`${R[i]}%`, line:`${s}/6 puntos, riesgo ${["bajo","intermedio","alto"][g]}. Muerte, IAM o EVC a 30 días ${R[i]}% (validación NSQIP).`};
   }},
  {id:"ariscat", name:"ARISCAT", sub:"Complicaciones pulmonares posoperatorias", items:[
    ageAuto("Edad", e=>e<=50?0:e<=80?3:16),
