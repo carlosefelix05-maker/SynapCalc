@@ -301,7 +301,6 @@ footer ol{margin:0;padding-left:18px}
     <ol>
       <li>Lee TH, et al. Circulation 1999;100:1043. Duceppe E, et al. Guía CCS perioperatoria, Can J Cardiol 2017;33:17.</li>
       <li>Dakik HA, et al. AUB-HAS2. J Am Coll Cardiol 2019;73:3067. Dakik HA, et al. J Am Heart Assoc 2020;9:e016228.</li>
-      <li>Canet J, et al. ARISCAT. Anesthesiology 2010;113:1338.</li>
       <li>Caprini JA. Dis Mon 2005;51:70. Gould MK, et al. ACCP 9.ª ed. Chest 2012;141:e227S.</li>
       <li>Gupta PK, et al. MICA. Circulation 2011;124:381.</li>
       <li>Hlatky MA, et al. DASI. Am J Cardiol 1989;64:651. Wijeysundera DN, et al. METS. Lancet 2018;391:2631.</li>
@@ -657,22 +656,6 @@ const SCALES = [
     foot:"Dakik 2019 (JACC): derivado en &gt;3000 pacientes y validado en ACS NSQIP; los porcentajes corresponden a la cohorte de validación. Discriminación superior al RCRI en todas las especialidades quirúrgicas (Dakik 2020, JAHA). Hb sin capturar cuenta 0.",
     tag:`${R[i]}%`, line:`${s}/6 puntos, riesgo ${["bajo","intermedio","alto"][g]}. Muerte, IAM o EVC a 30 días ${R[i]}% (validación NSQIP).`};
   }},
- {id:"ariscat", name:"ARISCAT", sub:"Complicaciones pulmonares posoperatorias", items:[
-   ageAuto("Edad", e=>e<=50?0:e<=80?3:16),
-   {t:"num",label:"SpO₂ preoperatoria (aire ambiente)",unit:"%",calc:v=>v>=96?0:v>=91?8:24},
-   {t:"chk",label:"Infección respiratoria en el último mes",pts:17,sub:"Fiebre y antibiótico por infección respiratoria en los 30 días previos"},
-   {t:"num",label:"Hemoglobina preoperatoria",unit:"g/dl",calc:v=>v<=10?11:0},
-   {t:"rad",label:"Incisión quirúrgica",o:[["Periférica",0],["Abdominal superior",15],["Intratorácica",24]]},
-   {t:"rad",label:"Duración de la cirugía",o:[["&lt;2 h",0],["2–3 h",16],["&gt;3 h",23]]},
-   urgAuto(8)],
-  interp(s){
-   const i = s<26?0 : s<45?1 : 2, r=["1.6","13.3","42.1"][i];
-   return {label:"Complicaciones pulmonares", big:String(s), unit:"pts", lvl:["ok","warn","crit"][i],
-    pill:`Riesgo ${["bajo","intermedio","alto"][i]} · ${r}%`, sub:"Insuficiencia respiratoria, infección, derrame, atelectasia, neumotórax, broncoespasmo o neumonitis por aspiración.",
-    bands:[band("&lt;26","1.6%","ok"),band("26–44","13.3%","warn"),band("≥45","42.1%","crit")], on:i,
-    foot:"Canet 2010 (n = 2464). Edad, SpO₂ o Hb sin capturar cuentan 0 puntos.",
-    tag:`${s} pts`, line:`${s} puntos, riesgo ${["bajo","intermedio","alto"][i]} de complicaciones pulmonares posoperatorias (${r}%).`};
-  }},
  {id:"caprini", name:"Caprini", sub:"Riesgo de enfermedad tromboembólica venosa (2005)", items:[
    ageAuto("Edad", e=>e<=40?0:e<=60?1:e<=74?2:3),
    {t:"hdr",label:"1 punto cada uno"},
@@ -871,12 +854,8 @@ function buildNote(){
   SCALES.forEach(sc=>{
     const inc = vpoIncl[sc.id] ?? (!!vpoState[sc.id] || sc.id==="asa");
     if(!inc) return;
-    const {parts,r}=compute(sc);
+    const {r}=compute(sc);
     t.push("", `${txt(sc.name)}: ${txt(r.line)}`);
-    if(!r.noBreak){
-      const pos = parts.filter(p=>p[1]!==0||sc.allParts).map(p=>txt(p[0])+(sc.id==="gupta"?"":` (${ptsTxt(p[1],sc)})`));
-      t.push(`  ${sc.id==="gupta"?"Variables":"Criterios"}: ${pos.length?pos.join("; "):"ninguno presente"}.`);
-    }
   });
   $("#note-out").textContent=t.join("\n");
 }
